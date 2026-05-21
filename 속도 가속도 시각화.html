@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>미분과 순간 변화율 시각화 (다크 모드)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            background-color: #0f172a; 
+            color: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+            position: relative;
+        }
+        .glow-blob {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(100px);
+            z-index: -1;
+            opacity: 0.6;
+            animation: float 10s infinite alternate ease-in-out;
+        }
+        .glow-1 { top: 10%; left: 15%; width: 400px; height: 400px; background: #3b82f6; }
+        .glow-2 { bottom: 10%; right: 15%; width: 500px; height: 500px; background: #ec4899; }
+        .glow-3 { top: 50%; left: 50%; width: 300px; height: 300px; background: #8b5cf6; transform: translate(-50%, -50%); }
+
+        @keyframes float {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(30px, -30px) scale(1.1); }
+        }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.6);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+        }
+
+        .glass-btn {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: rgba(255, 255, 255, 0.8);
+            transition: all 0.3s ease;
+        }
+        .glass-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            color: #ffffff;
+        }
+        .glass-btn.active {
+            background: rgba(255, 255, 255, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            color: #ffffff;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.2);
+            font-weight: bold;
+        }
+
+        input[type=range] {
+            accent-color: #ec4899;
+            background: rgba(255,255,255,0.2);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-10 flex flex-col items-center font-sans">
+
+    <div class="glow-blob glow-1"></div>
+    <div class="glow-blob glow-2"></div>
+    <div class="glow-blob glow-3"></div>
+
+    <div class="glass-panel w-full max-w-5xl rounded-3xl p-6 md:p-8 flex flex-col gap-6">
+        
+        <div class="text-center">
+            <h1 class="text-3xl font-bold mb-2 text-white">위치와 속도 미분 시각화</h1>
+            <p class="text-sm text-gray-300">화면이 분할된 그래프를 통해 수식별 접선(도함수)을 직관적으로 비교해 보세요.</p>
+        </div>
+
+        <div class="flex flex-col md:flex-row gap-4 justify-between items-center bg-black/20 p-4 rounded-2xl border border-white/5">
+            <div class="flex gap-2 p-1">
+                <button id="btn-eq1" class="glass-btn active px-6 py-2 rounded-full text-sm">식 1: x(t) = t³ - 27t</button>
+                <button id="btn-eq2" class="glass-btn px-6 py-2 rounded-full text-sm">식 2: x(t) = 12t - 3t²</button>
+            </div>
+
+            <div class="flex gap-4 p-2 text-sm font-medium">
+                <label class="flex items-center gap-2 cursor-pointer text-pink-400 hover:text-pink-300 transition-all font-semibold">
+                    <input type="checkbox" id="chk-tangent" checked class="w-4 h-4 rounded text-pink-500 bg-slate-800 border-white/20"> 🔍 접선(도함수) 보기
+                </label>
+            </div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-5 flex flex-col gap-4">
+            <div class="flex justify-between items-center text-sm font-semibold text-gray-200">
+                <span>시간(t) 선택</span>
+                <span id="time-display" class="bg-white/20 text-white px-4 py-1.5 rounded-full border border-white/30">t = 2.0</span>
+            </div>
+            <input type="range" id="time-slider" min="0" max="6" step="0.1" value="2" class="w-full h-2 rounded-lg cursor-pointer">
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+                <div class="bg-black/30 p-4 rounded-xl border border-white/10">
+                    <p class="text-blue-400 font-semibold mb-2 text-sm">📍 위치 그래프의 접선 기울기 = 현재 속도 v(t)</p>
+                    <p class="text-gray-300 text-xs mb-1">도함수 식: <span id="formula-v" class="font-mono text-gray-100"></span></p>
+                    <p class="text-gray-300 text-xs">계산된 기울기값: <span id="val-v" class="text-lg font-bold text-blue-400 ml-1"></span></p>
+                </div>
+                <div class="bg-black/30 p-4 rounded-xl border border-white/10">
+                    <p class="text-green-400 font-semibold mb-2 text-sm">🚀 속도 그래프의 접선 기울기 = 현재 가속도 a(t)</p>
+                    <p class="text-gray-300 text-xs mb-1">도함수 식: <span id="formula-a" class="font-mono text-gray-100"></span></p>
+                    <p class="text-gray-300 text-xs">계산된 기울기값: <span id="val-a" class="text-lg font-bold text-green-400 ml-1"></span></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="flex flex-col gap-2">
+                <span class="text-sm font-bold text-blue-400 px-2">📉 위치 x(t) 그래프 화면</span>
+                <div class="relative w-full h-[350px] bg-black/40 rounded-2xl p-4 shadow-inner border border-white/10">
+                    <canvas id="posChart"></canvas>
+                </div>
+            </div>
+            <div class="flex flex-col gap-2">
+                <span class="text-sm font-bold text-green-400 px-2">📈 속도 v(t) 그래프 화면</span>
+                <div class="relative w-full h-[350px] bg-black/40 rounded-2xl p-4 shadow-inner border border-white/10">
+                    <canvas id="velChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const equations = {
+            eq1: {
+                pos: (t) => Math.pow(t, 3) - 27 * t,
+                vel: (t) => 3 * Math.pow(t, 2) - 27,
+                acc: (t) => 6 * t,
+                strV: "v(t) = x'(t) = 3t² - 27",
+                strA: "a(t) = v'(t) = 6t"
+            },
+            eq2: {
+                pos: (t) => 12 * t - 3 * Math.pow(t, 2),
+                vel: (t) => 12 - 6 * t,
+                acc: (t) => -6,
+                strV: "v(t) = x'(t) = 12 - 6t",
+                strA: "a(t) = v'(t) = -6"
+            }
+        };
+
+        let currentEq = 'eq1';
+        let currentTime = 2.0;
+
+        Chart.defaults.color = 'rgba(255, 255, 255, 0.7)';
+        
+        // 공통 옵션 팩토리 함수 (t축 및 f(x)축 선 굵기 및 색상 강조 추가)
+        function createChartOptions(yTitle) {
+            return {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: { duration: 150 },
+                elements: { point: { radius: 0 } },
+                scales: {
+                    x: {
+                        type: 'linear',
+                        title: { display: true, text: '시간 (t)' },
+                        min: 0, max: 6,
+                        grid: { 
+                            color: 'rgba(255, 255, 255, 0.1)'
+                        },
+                        // t축 기본선(0) 및 테두리선 두껍게 강조
+                        border: {
+                            color: 'rgba(255, 255, 255, 0.8)',
+                            width: 3
+                        }
+                    },
+                    y: {
+                        title: { display: true, text: yTitle },
+                        grid: { 
+                            color: (context) => {
+                                // y값이 0인 기준선(t축과 수평인 선)을 굵고 선명하게 처리
+                                return context.tick.value === 0 ? 'rgba(255, 255, 255, 0.6)' : 'rgba(255, 255, 255, 0.1)';
+                            },
+                            lineWidth: (context) => {
+                                return context.tick.value === 0 ? 3 : 1;
+                            }
+                        },
+                        // f(x)축 기본선(t=0일 때 세로선) 두껍게 강조
+                        border: {
+                            color: 'rgba(255, 255, 255, 0.8)',
+                            width: 3
+                        }
+                    }
+                },
+                plugins: {
+                    tooltip: { enabled: false },
+                    legend: { labels: { color: 'rgba(255, 255, 255, 0.9)' } }
+                }
+            };
+        }
+
+        // 1. 위치 차트 생성
+        const ctxPos = document.getElementById('posChart').getContext('2d');
+        const posChart = new Chart(ctxPos, {
+            type: 'line',
+            data: { labels: [], datasets: [] },
+            options: createChartOptions('위치 x(t) 값')
+        });
+
+        // 2. 속도 차트 생성
+        const ctxVel = document.getElementById('velChart').getContext('2d');
+        const velChart = new Chart(ctxVel, {
+            type: 'line',
+            data: { labels: [], datasets: [] },
+            options: createChartOptions('속도 v(t) 값')
+        });
+
+        function updateCharts() {
+            const tValues = [];
+            for (let t = 0; t <= 6; t += 0.1) {
+                tValues.push(parseFloat(t.toFixed(1)));
+            }
+
+            const posData = tValues.map(t => ({ x: t, y: equations[currentEq].pos(t) }));
+            const velData = tValues.map(t => ({ x: t, y: equations[currentEq].vel(t) }));
+
+            const posAtT = equations[currentEq].pos(currentTime);
+            const velAtT = equations[currentEq].vel(currentTime);
+            const accAtT = equations[currentEq].acc(currentTime);
+
+            // 텍스트 패널 업데이트
+            document.getElementById('formula-v').innerText = equations[currentEq].strV;
+            document.getElementById('formula-a').innerText = equations[currentEq].strA;
+            document.getElementById('val-v').innerText = velAtT.toFixed(2);
+            document.getElementById('val-a').innerText = accAtT.toFixed(2);
+
+            const showTangent = document.getElementById('chk-tangent').checked;
+
+            // --- 위치 차트 데이터셋 조립 ---
+            const posDatasets = [{
+                label: '위치 x(t)', data: posData,
+                borderColor: '#3b82f6', backgroundColor: '#3b82f6',
+                borderWidth: 3, tension: 0.4
+            }];
+
+            // 접선이 켜져있을 때 렌더링 (범위를 t 전체(0~6)로 확장하고 유효한 범위만 계산)
+            if (showTangent) {
+                const posTangentData = tValues.map(t => {
+                    // 현재 선택된 시간 주변으로 접선이 끊기지 않고 자연스럽게 그려지도록 범위 설정
+                    if (t >= currentTime - 1.5 && t <= currentTime + 1.5) {
+                        return { x: t, y: posAtT + velAtT * (t - currentTime) };
+                    }
+                    return null;
+                });
+                posDatasets.push({
+                    label: `접선 (기울기: ${velAtT.toFixed(1)})`, data: posTangentData,
+                    borderColor: '#ec4899', borderDash: [4, 4], // 핑크색 점선으로 가시성 극대화
+                    borderWidth: 2.5, spanGaps: false
+                });
+            }
+
+            // 점 P를 가장 마지막에 추가하여 접선과 그래프보다 위에 그려지도록 설정
+            posDatasets.push({
+                label: '현재 위치 점 P', data: [{ x: currentTime, y: posAtT }],
+                backgroundColor: '#ffffff', borderColor: '#3b82f6',
+                borderWidth: 3, radius: 6, pointStyle: 'circle'
+            });
+
+            posChart.data.datasets = posDatasets;
+            posChart.update();
+
+
+            // --- 속도 차트 데이터셋 조립 ---
+            const velDatasets = [{
+                label: '속도 v(t)', data: velData,
+                borderColor: '#22c55e', backgroundColor: '#22c55e',
+                borderWidth: 3, tension: 0.4
+            }];
+
+            if (showTangent) {
+                const velTangentData = tValues.map(t => {
+                    if (t >= currentTime - 1.5 && t <= currentTime + 1.5) {
+                        return { x: t, y: velAtT + accAtT * (t - currentTime) };
+                    }
+                    return null;
+                });
+                velDatasets.push({
+                    label: `접선 (기울기: ${accAtT.toFixed(1)})`, data: velTangentData,
+                    borderColor: '#ec4899', borderDash: [4, 4], // 핑크색 점선으로 가시성 극대화
+                    borderWidth: 2.5, spanGaps: false
+                });
+            }
+
+            velDatasets.push({
+                label: '현재 속도 점 V', data: [{ x: currentTime, y: velAtT }],
+                backgroundColor: '#ffffff', borderColor: '#22c55e',
+                borderWidth: 3, radius: 6, pointStyle: 'circle'
+            });
+
+            velChart.data.datasets = velDatasets;
+            velChart.update();
+        }
+
+        function updateButtonStyles(activeId) {
+            document.getElementById('btn-eq1').classList.remove('active');
+            document.getElementById('btn-eq2').classList.remove('active');
+            document.getElementById(activeId).classList.add('active');
+        }
+
+        // 이벤트 리스너
+        document.getElementById('btn-eq1').addEventListener('click', () => {
+            currentEq = 'eq1';
+            updateButtonStyles('btn-eq1');
+            updateCharts();
+        });
+
+        document.getElementById('btn-eq2').addEventListener('click', () => {
+            currentEq = 'eq2';
+            updateButtonStyles('btn-eq2');
+            updateCharts();
+        });
+
+        document.getElementById('chk-tangent').addEventListener('change', updateCharts);
+
+        document.getElementById('time-slider').addEventListener('input', (e) => {
+            currentTime = parseFloat(e.target.value);
+            document.getElementById('time-display').innerText = `t = ${currentTime.toFixed(1)}`;
+            updateCharts();
+        });
+
+        // 초기 빌드 실행
+        updateCharts();
+    </script>
+</body>
+</html>
